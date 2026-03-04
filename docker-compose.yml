@@ -1,0 +1,31 @@
+version: "3.8"
+
+services:
+
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    restart: always
+
+  signaling:
+    build: .
+    container_name: signaling
+    restart: always
+    depends_on:
+      - redis
+    environment:
+      - PORT=8080
+      - REDIS_ADDR=redis:6379
+      - REDIS_PASSWORD=
+      - REDIS_DB=0
+    ports:
+      - "8080:8080"
+
+  coturn:
+    image: coturn/coturn
+    container_name: coturn
+    network_mode: host
+    restart: always
+    volumes:
+      - ./turnserver.conf:/etc/coturn/turnserver.conf
+    command: ["-c", "/etc/coturn/turnserver.conf"]
