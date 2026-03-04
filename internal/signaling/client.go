@@ -47,8 +47,22 @@ func (c *Client) ReadPump() {
 			break
 		}
 
+		// Validación de rol: solo el host puede enviar "offer"
+		var incoming map[string]interface{}
+		if err := json.Unmarshal(message, &incoming); err == nil {
+			if msgType, ok := incoming["type"].(string); ok {
+				if msgType == "offer" && c.Role != "host" {
+					c.Log.Error("viewer attempted to send offer")
+					c.Conn.WriteMessage(websocket.CloseMessage, []byte("unauthorized"))
+					return
+				}
+			}
+		}
+
 		c.Log.Debug("Message received in room " + c.Room.ID)
+
 		c.Room.Broadcast(c, message)
+
 		brokerMsg := domain.BrokerMessage{
 			InstanceID: c.InstanceID,
 			Data:       message,
