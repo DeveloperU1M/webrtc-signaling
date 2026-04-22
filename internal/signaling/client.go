@@ -48,15 +48,20 @@ func (c *Client) ReadPump() {
 		}
 
 		// Validación de rol: solo el host puede enviar "offer"
-		var incoming map[string]interface{}
-		if err := json.Unmarshal(message, &incoming); err == nil {
-			if msgType, ok := incoming["type"].(string); ok {
-				if msgType == "offer" && c.Role != "host" {
-					c.Log.Error("viewer attempted to send offer")
-					c.Conn.WriteMessage(websocket.CloseMessage, []byte("unauthorized"))
-					return
-				}
-			}
+		c.Log.Info("Incoming message: " + string(message))
+		msgType := getMessageType(message)
+		if msgType == "offer" && c.Role != "host" {
+			c.Log.Error("viewer attempted to send offer")
+			c.Conn.WriteControl(
+				websocket.CloseMessage,
+				websocket.FormatCloseMessage(websocket.ClosePolicyViolation, "unauthorized"),
+				time.Now().Add(writeWait),
+			)
+			return
+		}
+
+		if msgType == "offer" {
+			c.Room.StoreOffer(message)
 		}
 
 		c.Log.Debug("Message received in room " + c.Room.ID)
@@ -79,6 +84,16 @@ func (c *Client) ReadPump() {
 			c.Log.Error("broker publish error: " + err.Error())
 		}
 	}
+}
+
+func getMessageType(message []byte) string {
+	var incoming map[string]interface{}
+	if err := json.Unmarshal(message, &incoming); err != nil {
+		return ""
+	}
+
+	msgType, _ := incoming["type"].(string)
+	return msgType
 }
 
 func (c *Client) WritePump() {

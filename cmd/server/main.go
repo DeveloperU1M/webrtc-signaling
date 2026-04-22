@@ -4,8 +4,8 @@ import (
 	"net/http"
 
 	"webrtc-signaling/internal/config"
-	"webrtc-signaling/internal/signaling"
 	"webrtc-signaling/internal/infrastructure/redis"
+	"webrtc-signaling/internal/signaling"
 	"webrtc-signaling/pkg/logger"
 
 	"github.com/joho/godotenv"
@@ -32,7 +32,7 @@ func main() {
 	hub := signaling.NewHub(log, broker)
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/ws", hub.HandleWebSocket)
+	mux.HandleFunc("/ws/realtime", hub.HandleWebSocket)
 
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)

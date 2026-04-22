@@ -6,11 +6,14 @@ services:
     image: redis:7-alpine
     container_name: redis
     restart: always
-
+    ports:
+      - "127.0.0.1:6379:6379"
   signaling:
     build: .
     container_name: signaling
     restart: always
+    env_file:
+      - .env
     depends_on:
       - redis
     environment:

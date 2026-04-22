@@ -12,6 +12,7 @@ type Config struct {
 	RedisAddr         string
 	RedisPassword     string
 	RedisDB           int
+	SecretJWT		  string
 }
 
 func Load() *Config {
@@ -24,6 +25,7 @@ func Load() *Config {
 	redisAddr := getEnv("REDIS_ADDR", "localhost:6379")
 	redisPassword := getEnv("REDIS_PASSWORD", "")
 	redisDBStr := getEnv("REDIS_DB", "0")
+	SecretJWT := getEnv("STREAMING_SECRET", "tuSecretJWTPorDefecto")
 	redisDB, _ := strconv.Atoi(redisDBStr)
 
 	return &Config{
@@ -33,6 +35,7 @@ func Load() *Config {
 		RedisAddr:         redisAddr,
 		RedisPassword:     redisPassword,
 		RedisDB:           redisDB,
+		SecretJWT:		  SecretJWT,
 	}
 }
 

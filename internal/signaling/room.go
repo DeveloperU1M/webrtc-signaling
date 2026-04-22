@@ -8,6 +8,7 @@ type Room struct {
 	ID      string
 	clients map[*Client]bool
 	host    *Client
+	lastOffer []byte
 	mu      sync.Mutex
 }
 
@@ -43,6 +44,7 @@ func (r *Room) RemoveClient(c *Client) {
 	// Si el que se va era el host, liberamos el slot
 	if c.Role == "host" && r.host == c {
 		r.host = nil
+		r.lastOffer = nil
 	}
 }
 
@@ -61,8 +63,43 @@ func (r *Room) Broadcast(sender *Client, message []byte) {
 				// Si el que se eliminó era host, limpiar
 				if client.Role == "host" && r.host == client {
 					r.host = nil
+					r.lastOffer = nil
 				}
 			}
 		}
+	}
+}
+
+func (r *Room) StoreOffer(message []byte) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.lastOffer = append([]byte(nil), message...)
+}
+
+func (r *Room) LastOffer() ([]byte, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if len(r.lastOffer) == 0 {
+		return nil, false
+	}
+
+	return append([]byte(nil), r.lastOffer...), true
+}
+
+func (r *Room) NotifyHostViewerJoined() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.host == nil {
+		return false
+	}
+
+	select {
+	case r.host.Send <- []byte(`{"type":"viewer_joined"}`):
+		return true
+	default:
+		return false
 	}
 }

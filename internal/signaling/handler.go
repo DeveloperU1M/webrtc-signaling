@@ -3,8 +3,8 @@ package signaling
 import (
 	"encoding/json"
 	"net/http"
-	"os"
 	"time"
+	"webrtc-signaling/internal/config"
 	"webrtc-signaling/internal/domain"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -24,17 +24,23 @@ type StreamClaims struct {
 func (h *Hub) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 
 	tokenString := r.URL.Query().Get("token")
+	h.log.Info("Received connection with token: " + tokenString)
 	if tokenString == "" {
 		h.log.Error("missing token")
 		http.Error(w, "token is required", http.StatusUnauthorized)
 		return
 	}
+	
+	jwtSecret := []byte(config.Load().SecretJWT)
 
-	claims := &StreamClaims{}
-
-	token, err := jwt.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (interface{}, error) {
-		return []byte(os.Getenv("STREAMING_SECRET")), nil
-	})
+    claims := &StreamClaims{}
+	
+    token, err := jwt.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (interface{}, error) {
+        if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
+            return nil, jwt.ErrSignatureInvalid
+        }
+        return jwtSecret, nil
+    })
 
 	if err != nil || !token.Valid {
 		h.log.Error("invalid token: " + err.Error())
@@ -88,6 +94,10 @@ func (h *Hub) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 
+			if getMessageType(brokerMsg.Data) == "offer" {
+				room.StoreOffer(brokerMsg.Data)
+			}
+
 			room.Broadcast(nil, brokerMsg.Data)
 		})
 
@@ -108,15 +118,34 @@ func (h *Hub) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 		InstanceID: h.instanceID,
 		Role:       claims.Role,
 	}
-	
+
 	if ok := room.AddClient(client); !ok {
 		h.log.Info("Room full: " + roomID)
-		conn.WriteMessage(websocket.TextMessage, []byte("room full"))
+		conn.WriteControl(
+			websocket.CloseMessage,
+			websocket.FormatCloseMessage(
+				websocket.ClosePolicyViolation,
+				"room full",
+			),
+			time.Now().Add(writeWait),
+		)
+
 		conn.Close()
 		return
 	}
 
 	h.log.Info("Client connected to room: " + roomID)
+
+	if claims.Role == "viewer" {
+		if offer, ok := room.LastOffer(); ok {
+			client.Send <- offer
+			h.log.Info("Buffered offer delivered to viewer in room: " + roomID)
+		}
+
+		if room.NotifyHostViewerJoined() {
+			h.log.Info("viewer_joined sent to host in room: " + roomID)
+		}
+	}
 
 	go client.WritePump()
 	client.ReadPump()
